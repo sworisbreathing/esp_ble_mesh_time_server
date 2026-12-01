@@ -40,7 +40,9 @@ First, rule out the simple stuff:
 
    **Note:** The BLE Mesh spec
    [strongly recommends](https://www.bluetooth.com/specifications/specs/html/?src=mmdl_v1-1-1_1768589344/MMDL_v1.1.1/out/en/index-en.html#UUID-98848456-4dc1-ca0d-20ce-f817592aed4a)
-   using a dedicated AppKey for the time setup server.
+   using a dedicated AppKey for the time setup server. For best results, bind both
+   AppKeys to the time server, but only bind the privileged AppKey to the time
+   setup server.
 
 5. Confirm your IDF version to rule out a
    [long-standing bug](https://github.com/espressif/esp-idf/issues/13241).
