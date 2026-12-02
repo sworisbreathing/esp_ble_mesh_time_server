@@ -1,6 +1,7 @@
 | Supported Targets | All models with BLE capability (everything except P and E series) |
 | ----------------- | ----------------------------------------------------------------- |
 
+
 # ESP-BLE-MESH Time Server Component
 
 ESP-BLE-MESH Time Server provides a BLE Mesh time server implementation which integrates ESP-BLE-MESH with the System Time API.
