@@ -105,9 +105,11 @@ helps, it's possible you're hitting one of the following issues:
 1. Insufficient memory to set the `TZ` environment variable. Check the logs for an error message saying
    `failed to set TZ`.
 2. You've encountered a [race condition](guide.md#thread-safety)
-3. Something went wrong with `tzset()`. Unfortunately, `tzset()` doesn't report errors. Check the
-   logs for an info message saying `time zone updated` and note the values reported. If the numeric portions
-   don't match (ignoring `+`, `-`, `<`, `>`, and `:`), then this is likely to be the culprit.
+3. Something went wrong with `tzset()`. The time setup server implementation will do its best to verify that
+   the timezone has been successfully set, but unfortunately, `tzset()` doesn't report errors, so it's
+   difficult to provide a concrete explanation as to why it might not have been. Check the logs for an info
+   message saying `time zone updated` and note the values reported. If the numeric portions don't match
+   (ignoring `+`, `-`, `<`, `>`, and `:`), then this is likely to be the culprit.
 
     Successful `tzset()`:
 

@@ -25,7 +25,8 @@
 
 #include "esp_ble_mesh_time_server.h"
 
-#define TZ_FORMAT "<%+03d%02d>%d:%02d"
+#define TZ_NAME_FORMAT "%+02d%02d"
+#define TZ_FORMAT "<%s>%d:%02d"
 
 #if CONFIG_ESP_BLE_MESH_TIME_SETTINGS
 typedef struct {
@@ -146,20 +147,31 @@ static bool set_timezone(uint8_t timezone, const uint8_t *tai_zone_change, bool 
     ESP_ERROR_CHECK_WITHOUT_ABORT(esp_timer_start_once(tz_update_timer, (uint64_t) delay * 1000000));
   } else {
     ESP_LOGI(TAG, "setting timezone");
+    char tz_name_str[6];
     char tz_str[14];
     int16_t tz_offset = ((int16_t) timezone - TIME_ZONE_OFFSET_ZERO) * 15;
     int16_t tz_hrs = tz_offset / 60;
     int16_t tz_mins = tz_offset < 0 ? -1 * tz_offset % 60 : tz_offset % 60;
-    if (sprintf(tz_str, TZ_FORMAT, tz_hrs, tz_mins, -1 * tz_hrs, tz_mins) >= 0) {
-      if (setenv("TZ", tz_str, 1) == 0) {
-        tzset();
-        ESP_LOGI(TAG, "time zone updated to %s (%s)", tz_str, tzname[0]);
-        result = true;
+    int tz_name_len = sprintf(tz_name_str, TZ_NAME_FORMAT, tz_hrs, tz_mins);
+    if (tz_name_len >= 0) {
+      int tz_len = sprintf(tz_str, TZ_FORMAT, tz_name_str, -1 * tz_hrs, tz_mins);
+      if (tz_len >= 0) {
+        if (setenv("TZ", tz_str, 1) == 0) {
+          tzset();
+          if (strncmp(tz_name_str, tzname[0], tz_name_len) == 0) {
+            result = true;
+          }
+        }
+        if (result) {
+          ESP_LOGI(TAG, "time zone updated to %s (%s)", tz_str, tzname[0]);
+        } else {
+          ESP_LOGW(TAG, "failed to set TZ=%s. tzname[0]=%s", tz_str, tzname[0]);
+        }
       } else {
-        ESP_LOGW(TAG, "failed to set TZ=%s", tz_str);
+        ESP_LOGW(TAG, "failed to set timezone string: " TZ_FORMAT ": %d", tz_name_str, tz_hrs, tz_mins, errno);
       }
     } else {
-      ESP_LOGW(TAG, "failed to set timezone string: " TZ_FORMAT ": %d", tz_hrs, tz_mins, errno);
+      ESP_LOGW(TAG, "failed to set tzname string: " TZ_NAME_FORMAT ": %d", tz_hrs, tz_mins, errno);
     }
   }
   return result;
