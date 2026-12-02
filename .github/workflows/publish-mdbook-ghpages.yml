@@ -33,6 +33,8 @@ jobs:
         with:
           # Upload entire repository
           path: 'docs/book/'
+          # re-running failed jobs should not break deploy-pages due to having multiple artifacts
+          overwrite: true
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v5
