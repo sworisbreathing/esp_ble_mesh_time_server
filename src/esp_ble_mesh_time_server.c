@@ -56,7 +56,9 @@ static app_time_persist_state_t persist_state = {
 
 static const char *TAG = "ble_mesh_time";
 
-static int64_t last_status_publish_ts = 0;
+static volatile int64_t last_status_publish_ts = 0;
+
+static esp_timer_handle_t propagate_time_status_timer;
 
 static esp_ble_mesh_time_srv_t *time_server;
 
@@ -326,6 +328,33 @@ static inline void populate_time_status(esp_ble_mesh_time_status_cb_t *time_stat
   time_status->tai_utc_delta = time_server->state->time.tai_utc_delta_curr;
 }
 
+static void time_relay_propagate_timer_cb(void *args) {
+  if (time_server == NULL || time_server->model == NULL || time_server->model->pub == NULL || time_server->state == NULL) {
+    ESP_LOGE(TAG, "cannot propagate time status because time server is not properly initialised");
+    return;
+  }
+
+  if (
+    time_server->state->time_role == ESP_BLE_MESH_TIME_RELAY &&
+    time_server->model->pub->publish_addr != ESP_BLE_MESH_ADDR_UNASSIGNED &&
+    time_since_last_publish() > 30000000
+  ) {
+    esp_ble_mesh_time_status_cb_t time_status = {0};
+
+    ESP_LOGI(TAG, "time relay re-publishing time status");
+
+    // send time status
+    populate_time_status(&time_status);
+    uint8_t prev_ttl = time_server->model->pub->ttl;
+    time_server->model->pub->ttl = 0;
+    esp_ble_mesh_model_publish(time_server->model, ESP_BLE_MESH_MODEL_OP_TIME_STATUS, sizeof(time_status), (uint8_t *) &time_status, ROLE_NODE);
+    time_server->model->pub->ttl = prev_ttl;
+
+    // update last publish time
+    last_status_publish_ts = esp_timer_get_time();
+  }
+}
+
 static void handle_time_msg(esp_ble_mesh_model_t *model,
   esp_ble_mesh_msg_ctx_t *ctx,
   esp_ble_mesh_time_scene_server_cb_value_t *value) {
@@ -395,22 +424,15 @@ static void handle_time_msg(esp_ble_mesh_model_t *model,
               if (
                 time_server->state->time_role == ESP_BLE_MESH_TIME_RELAY &&
                 time_server->model->pub->publish_addr != ESP_BLE_MESH_ADDR_UNASSIGNED &&
-                time_since_last_publish() > 30000000
+                time_since_last_publish() > 30000000 &&
+                !esp_timer_is_active(propagate_time_status_timer)
               ) {
-                ESP_LOGI(TAG, "time relay re-publishing time status");
+                ESP_LOGI(TAG, "time relay scheduling time status propagation");
+
                 // random delay 20-50ms as per ble mesh spec, section 5.3.1.2.3
-                uint32_t delay_ms = 20 + (esp_random() % 30);
-                vTaskDelay(pdMS_TO_TICKS(delay_ms));
+                uint64_t delay_us = 20000 + (esp_random() % 30000);
 
-                // send time status
-                populate_time_status(&time_status);
-                uint8_t prev_ttl = model->pub->ttl;
-                model->pub->ttl = 0;
-                esp_ble_mesh_model_publish(model, ESP_BLE_MESH_MODEL_OP_TIME_STATUS, sizeof(time_status), (uint8_t *) &time_status, ROLE_NODE);
-                model->pub->ttl = prev_ttl;
-
-                // update last publish time
-                last_status_publish_ts = esp_timer_get_time();
+                esp_timer_start_once(propagate_time_status_timer, delay_us);
               }
             }
         } else {
@@ -528,6 +550,10 @@ esp_err_t ble_mesh_time_init(esp_ble_mesh_time_server_config_t config) {
   };
   ESP_RETURN_ON_ERROR(esp_timer_create(&timer_opts, &tz_update_timer), TAG, "failed to create tz update timer");
 
+  timer_opts.name = "esp_ble_mesh_tm_rly";
+  timer_opts.callback = time_relay_propagate_timer_cb;
+  ESP_RETURN_ON_ERROR(esp_timer_create(&timer_opts, &propagate_time_status_timer), TAG, "failed to create time relay propagation timer");
+
 #if CONFIG_ESP_BLE_MESH_TIME_UTC_DELTA_ENABLE
     timer_opts.name = "esp_ble_mesh_tai_utc_upd";
     timer_opts.callback = tai_utc_delta_update_timer_cb;
@@ -601,6 +627,9 @@ esp_err_t ble_mesh_time_deinit() {
    */
   esp_timer_stop_blocking(tz_update_timer, pdMS_TO_TICKS(1000));
   esp_timer_delete(tz_update_timer);
+
+  esp_timer_stop_blocking(propagate_time_status_timer, pdMS_TO_TICKS(1000));
+  esp_timer_delete(propagate_time_status_timer);
 
 #if CONFIG_ESP_BLE_MESH_TIME_UTC_DELTA_ENABLE
   esp_timer_stop_blocking(tai_utc_delta_update_timer, pdMS_TO_TICKS(1000));

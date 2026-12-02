@@ -172,6 +172,31 @@ To mitigate the risk, it is recommended to:
 - prefer immediate timezone / TAI-UTC delta changes when sending the relevant Set messages
 - include the time zone when converting time to a string (e.g. include `%z` when calling `strftime()`)
 
+### Time Relay Propagation
+
+BLE Mesh requires time relays to insert a 20-50ms delay when propagating unsolicited
+time status messages, to avoid flooding the network. This delay is implemented using `esp_timer`.
+
+Properties which are written by the time relay propagation timer:
+
+- time state -> uncertainty
+- time state -> time authority (not to be confused with the time role named `Time Authority`)
+- time server -> publish TTL (temporarily set to 0 before being restored to its previous value)
+
+Properties which are read by the time relay propagation timer:
+
+- time state -> uncertainty
+- time state -> time authority (not to be confused with the time role named `Time Authority`)
+- time state -> time role
+- time server -> publish address
+- time server -> publish TTL (temporarily set to 0 before being restored to its previous value)
+- time state -> current TAI-UTC Delta
+- time state -> current timezone offset
+
+Since these code paths are generally invoked as a result of OOB
+time updates, the risk and mitigations are largely the same as for `oob_time_updated()`, with the added complication that OOB time
+updates are likely to have come from a different mesh node.
+
 ---
 
 ## Settings Persistence
