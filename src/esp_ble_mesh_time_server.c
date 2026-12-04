@@ -390,7 +390,7 @@ static void handle_time_msg(esp_ble_mesh_model_t *model,
 #endif /* CONFIG_ESP_BLE_MESH_TIME_UTC_DELTA_ENABLE */
         __attribute__ ((fallthrough));
       case ESP_BLE_MESH_MODEL_OP_TAI_UTC_DELTA_GET:
-        memcpy(tai_delta_status_msg.tai_delta_change, time_server->state->time.tai_zone_change, sizeof(tai_delta_status_msg.tai_delta_change));
+        memcpy(tai_delta_status_msg.tai_delta_change, time_server->state->time.tai_delta_change, sizeof(tai_delta_status_msg.tai_delta_change));
         tai_delta_status_msg.tai_utc_delta_curr = time_server->state->time.tai_utc_delta_curr;
         tai_delta_status_msg.tai_utc_delta_new = time_server->state->time.tai_utc_delta_new;
         tai_delta_status_msg.padding_1 = 0b0;
