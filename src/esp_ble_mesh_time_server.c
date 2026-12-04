@@ -205,13 +205,6 @@ static void set_tai_utc_delta(uint16_t tai_utc_delta, const uint8_t *tai_delta_c
     }
   }
 
-  if (delay > 0) {
-    memcpy(time_server->state->time.tai_delta_change, tai_delta_change,  sizeof(time_server->state->time.tai_delta_change));
-  } else {
-    time_server->state->time.tai_utc_delta_curr = tai_utc_delta;
-    memset(time_server->state->time.tai_delta_change, 0x00, sizeof(time_server->state->time.tai_delta_change));
-  }
-
 #if CONFIG_ESP_BLE_MESH_TIME_SETTINGS
   if (persist) {
     persist_state.tai_utc_delta_new = tai_utc_delta;
@@ -225,11 +218,23 @@ static void set_tai_utc_delta(uint16_t tai_utc_delta, const uint8_t *tai_delta_c
     ESP_ERROR_CHECK_WITHOUT_ABORT(bt_mesh_save_settings(s_nvs_handle, NVS_KEY, (uint8_t *) &persist_state, sizeof(persist_state)));
   }
 #endif /* CONFIG_ESP_BLE_MESH_TIME_SETTINGS */
+
+  if (delay > 0) {
+    memcpy(time_server->state->time.tai_delta_change, tai_delta_change,  sizeof(time_server->state->time.tai_delta_change));
+    ESP_ERROR_CHECK_WITHOUT_ABORT(esp_timer_start_once(tai_utc_delta_update_timer, (uint64_t) delay * 1000000));
+  } else {
+    time_server->state->time.tai_utc_delta_curr = tai_utc_delta;
+    memset(time_server->state->time.tai_delta_change, 0x00, sizeof(time_server->state->time.tai_delta_change));
+  }
 }
 #endif /* CONFIG_ESP_BLE_MESH_TIME_UTC_DELTA_ENABLE */
 
 static bool set_time(uint8_t *tai_seconds, uint8_t subsecond, uint8_t uncertainty, uint16_t time_authority, uint16_t tai_utc_delta_curr, uint8_t time_zone_offset_curr) {
   bool res = false;
+  bool has_pending_tz_update = false;
+#if CONFIG_ESP_BLE_MESH_TIME_UTC_DELTA_ENABLE
+  bool has_pending_tai_delta_update = false;
+#endif /* CONFIG_ESP_BLE_MESH_TIME_UTC_DELTA_ENABLE */
   if (!(
     tai_seconds[0] == 0x00 &&
     tai_seconds[1] == 0x00 &&
@@ -237,10 +242,10 @@ static bool set_time(uint8_t *tai_seconds, uint8_t subsecond, uint8_t uncertaint
     tai_seconds[3] == 0x00 &&
     tai_seconds[4] == 0x00
   )) {
-    bool has_pending_tz_update = esp_timer_is_active(tz_update_timer);
+    has_pending_tz_update = esp_timer_is_active(tz_update_timer);
 
 #if CONFIG_ESP_BLE_MESH_TIME_UTC_DELTA_ENABLE
-    bool has_pending_tai_delta_update = esp_timer_is_active(tai_utc_delta_update_timer);
+    has_pending_tai_delta_update = esp_timer_is_active(tai_utc_delta_update_timer);
 #endif /* CONFIG_ESP_BLE_MESH_TIME_UTC_DELTA_ENABLE */
 
     char err_str[6];
@@ -250,15 +255,6 @@ static bool set_time(uint8_t *tai_seconds, uint8_t subsecond, uint8_t uncertaint
       ESP_LOGE(TAG, "failed to set system time: %s", err_str);
       return false;
     }
-    if (has_pending_tz_update) {
-      set_timezone(time_server->state->time.time_zone_offset_new, time_server->state->time.tai_zone_change, true);
-    }
-
-#if CONFIG_ESP_BLE_MESH_TIME_UTC_DELTA_ENABLE
-    if (has_pending_tai_delta_update) {
-      set_tai_utc_delta(time_server->state->time.tai_utc_delta_new, time_server->state->time.tai_delta_change, true);
-    }
-#endif /* CONFIG_ESP_BLE_MESH_TIME_UTC_DELTA_ENABLE */
 
     res = true;
 #if ESP_LOG_ENABLED(ESP_LOG_INFO)
@@ -289,6 +285,16 @@ static bool set_time(uint8_t *tai_seconds, uint8_t subsecond, uint8_t uncertaint
   persist_state.time_authority = time_authority;
   ESP_ERROR_CHECK_WITHOUT_ABORT(bt_mesh_save_settings(s_nvs_handle, NVS_KEY, (uint8_t *) &persist_state, sizeof(persist_state)));
 #endif /* CONFIG_ESP_BLE_MESH_TIME_SETTINGS */
+
+  if (has_pending_tz_update) {
+    set_timezone(time_server->state->time.time_zone_offset_new, time_server->state->time.tai_zone_change, true);
+  }
+
+#if CONFIG_ESP_BLE_MESH_TIME_UTC_DELTA_ENABLE
+  if (has_pending_tai_delta_update) {
+    set_tai_utc_delta(time_server->state->time.tai_utc_delta_new, time_server->state->time.tai_delta_change, true);
+  }
+#endif /* CONFIG_ESP_BLE_MESH_TIME_UTC_DELTA_ENABLE */
 
   return res;
 }
