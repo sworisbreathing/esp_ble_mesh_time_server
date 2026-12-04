@@ -53,7 +53,7 @@ First, rule out the simple stuff:
     - 6.0 - requires 6.0.4 or higher
     - 6.1 - requires 6.1.2 or higher
 
-    **Note:** at the time of this writing, none of these IDF versions have been released yet.
+    **Note:** at the time of this writing, only IDF version 5.4.5 has been released.
 
 If the node correctly handles Time Set / Time Get messages and the issue is limited to the handling of unsolicited Time Status messages (i.e. via `oob_time_updated()`), it's likely related to the node's time role:
 
@@ -81,8 +81,8 @@ There are two bugs in nRF Mesh which could be affecting you.
 1. Older versions of nRF Mesh
    [used the wrong TAI epoch](https://github.com/nordicsemi/Android-nRF-Mesh-Library/issues/652).
    Updating nRF Mesh to the latest version should fix this issue.
-2. nRF Mesh doesn't adjust for TAI-UTC delta when rendering human-readable time. I'm hoping to
-   raise this soon, along with a PR to fix it.
+2. nRF Mesh [doesn't adjust for TAI-UTC delta](https://github.com/nordicsemi/Android-nRF-Mesh-Library/issues/662)
+   when rendering human-readable time. I've [opened a PR](https://github.com/nordicsemi/Android-nRF-Mesh-Library/pull/663) to fix this issue.
 
 ### My device's system time isn't updating
 
